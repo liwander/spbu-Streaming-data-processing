@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Sensor Stream</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/dashboard.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="page-width topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        Sensor Stream
+      </a>
+      <div class="connection">
+        <span id="updated"></span>
+        <span id="status" class="status" data-state="waiting" role="status">Connecting</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <div class="heading">
+      <div>
+        <h1>Sensor overview</h1>
+        <p>Simulated temperature and humidity across four zones.</p>
+      </div>
+    </div>
+
+    <dl class="metrics" aria-label="Stream summary">
+      <div class="metric">
+        <dt>Readings processed</dt>
+        <dd class="metric-value" id="processed">—</dd>
+        <dd class="metric-detail" id="processed-detail">Across all zones</dd>
+      </div>
+      <div class="metric">
+        <dt>Average temperature</dt>
+        <dd class="metric-value" id="temperature">—</dd>
+        <dd class="metric-detail">Past minute</dd>
+      </div>
+      <div class="metric">
+        <dt>Average humidity</dt>
+        <dd class="metric-value" id="humidity">—</dd>
+        <dd class="metric-detail">Past minute</dd>
+      </div>
+      <div class="metric alert-metric">
+        <dt>Alerts</dt>
+        <dd class="metric-value" id="alert-count">—</dd>
+        <dd class="metric-detail">Past minute</dd>
+      </div>
+    </dl>
+
+    <section class="panel trend-panel" aria-labelledby="trend-title">
+      <div class="panel-header">
+        <div>
+          <h2 id="trend-title">Reading history</h2>
+          <p>Average readings over time</p>
+        </div>
+        <div class="chart-controls">
+          <div class="segments" id="metric-control" role="group" aria-label="Reading type">
+            <button type="button" value="temperature" aria-pressed="true">Temperature</button>
+            <button type="button" value="humidity" aria-pressed="false">Humidity</button>
+          </div>
+          <div class="segments" id="range-control" role="group" aria-label="History range">
+            <button type="button" value="1" aria-pressed="true" title="Past minute">1m</button>
+            <button type="button" value="5" aria-pressed="false" title="Past 5 minutes">5m</button>
+            <button type="button" value="15" aria-pressed="false" title="Past 15 minutes">15m</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart" id="chart">
+        <canvas id="history" tabindex="0" aria-label="Reading history chart. Use the arrow keys to inspect samples."></canvas>
+        <div id="chart-empty" class="chart-empty">Waiting for readings</div>
+        <div id="chart-tooltip" class="tooltip" role="status" hidden></div>
+      </div>
+      <div class="legend" id="legend" role="group" aria-label="Visible zones">
+        <button type="button" value="north" aria-pressed="true"><span class="dot north"></span>North</button>
+        <button type="button" value="east" aria-pressed="true"><span class="dot east"></span>East</button>
+        <button type="button" value="south" aria-pressed="true"><span class="dot south"></span>South</button>
+        <button type="button" value="west" aria-pressed="true"><span class="dot west"></span>West</button>
+      </div>
+    </section>
+
+    <div class="tables">
+      <section class="panel" aria-labelledby="zone-title">
+        <div class="panel-header">
+          <div><h2 id="zone-title">Zones</h2><p>Past minute</p></div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Zone</th><th scope="col">Readings</th><th scope="col">Avg. °C</th><th scope="col">Avg. RH</th></tr></thead>
+            <tbody id="zones"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="alerts-title">
+        <div class="panel-header">
+          <div><h2 id="alerts-title">Recent alerts</h2><p>Temperature ≥ 30 °C or humidity outside 35–65%</p></div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Time</th><th scope="col">Sensor</th><th scope="col">Condition</th></tr></thead>
+            <tbody id="alerts"><tr><td class="no-alerts" colspan="3">Waiting for readings</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
