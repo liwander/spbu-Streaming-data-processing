@@ -1,68 +1,80 @@
 # Sensor Stream
 
-Sensor Stream processes simulated temperature and humidity readings from 120 IoT sensors in four zones. The dashboard shows live readings, per-zone averages, and alerts for readings outside the temperature or humidity thresholds.
+Потоковая обработка показаний IoT-датчиков температуры и влажности. По умолчанию симулятор отправляет 24 показания в секунду от 120 датчиков, распределённых по четырём зонам. Веб-панель показывает графики, сводку по зонам и последние срабатывания порогов.
 
-## Run locally
+## Запуск
 
-Start Docker and run this command from the repository root.
+Понадобятся Docker с поддержкой Linux-контейнеров и Docker Compose v2.
 
 ```sh
+git clone https://github.com/liwander/streaming-data-processing-ru.git
+cd streaming-data-processing-ru
 docker compose up --build -d
 ```
 
-Open [localhost:8080](http://localhost:8080). Allow a few seconds for the first readings. The dashboard refreshes every two seconds and can display the last 1, 5, or 15 minutes. Select a metric and use the zone buttons to control which lines appear on the chart.
+Когда контейнеры запустятся, откройте [веб-панель на `localhost:8080`](http://localhost:8080).
 
-```sh
-docker compose down
-```
+Панель обновляется каждые две секунды. На графике можно переключаться между температурой и влажностью, выбирать интервал в 1, 5 или 15 минут и скрывать отдельные зоны через легенду. Карточки средних значений и таблица зон показывают данные за последнюю минуту.
 
-The named volumes preserve the broker log, consumer offsets, and Redis data across restarts. To start from an empty dataset, remove both named volumes together with `docker compose down -v`.
+Для остановки используйте `docker compose down`. Журнал Redpanda и данные Redis хранятся в именованных томах и переживают остановку контейнеров. Команда `docker compose down -v` удаляет оба тома и позволяет начать с пустыми данными.
 
-## Data flow
+## Как обрабатываются показания
 
 ```mermaid
 flowchart LR
-    S[Sensor simulator] --> K[Redpanda topic]
-    K --> W1[Worker 1]
-    K --> W2[Worker 2]
-    K --> W3[Worker N]
+    S["Симулятор датчиков"] --> K["Топик Redpanda<br/>12 партиций"]
+    K --> W1["Воркер 1"]
+    K --> W2["Воркер 2"]
+    K --> WN["Воркер N"]
     W1 --> R[(Redis)]
     W2 --> R
-    W3 --> R
+    WN --> R
     R --> A[FastAPI]
-    A --> D[Web dashboard]
+    A --> D["Веб-панель"]
 ```
 
-The simulator publishes JSON events keyed by sensor ID to the `sensor-readings` topic. Redpanda provides a Kafka-compatible log with 12 partitions and one day of retention. Workers join the `sensor-aggregators` consumer group. Each worker validates the readings and writes counts, sums, and alert counts into five-second event-time buckets in Redis. The API computes weighted averages from these sums and counts. Buckets expire after two hours.
+Симулятор публикует JSON-события в топик `sensor-readings` с идентификатором датчика в качестве ключа. Такой ключ направляет показания одного датчика в одну партицию. Redpanda хранит журнал событий в течение суток.
 
-A Redis script updates the bucket and the partition's processed offset together. Workers commit their Kafka offsets after Redis acknowledges the batch. If a worker restarts between the Redis write and the Kafka commit, the script skips the replayed offsets. Invalid readings are counted separately and their offsets advance so they cannot stall a partition.
+Воркеры из группы `sensor-aggregators` проверяют показания и распределяют их по пятисекундным окнам на основе времени измерения. Для каждой зоны Redis хранит число показаний, суммы температуры и влажности и число срабатываний. FastAPI делит общие суммы на число показаний, поэтому окна с разным количеством измерений учитываются пропорционально. Окна хранятся два часа.
 
-An alert represents a reading at or above 30 °C or relative humidity below 35% or above 65%. The simulator occasionally produces an outlier so the alert path can be observed during a demo.
+Срабатывание регистрируется при температуре от 30 °C, влажности ниже 35% или выше 65%. Симулятор периодически выдаёт значения за этими порогами, чтобы срабатывания можно было увидеть при демонстрации.
 
-## Scale the workers
+Lua-скрипт в Redis обновляет агрегат и сохраняет последний обработанный офсет партиции одной атомарной операцией. Воркер подтверждает офсеты в Redpanda после записи всей пачки в Redis. Если воркер перезапустится между записью и подтверждением, повторно полученные события пропускаются. Некорректные сообщения учитываются отдельно, и чтение партиции продолжается.
+
+## Масштабирование
+
+После запуска можно увеличить число воркеров до трёх и посмотреть, как брокер распределил партиции.
 
 ```sh
 docker compose up -d --scale worker=3
-docker compose logs worker
 docker compose exec redpanda rpk group describe sensor-aggregators -X brokers=localhost:9092
 ```
 
-The group rebalances when a worker joins or leaves. The group description shows which worker owns each partition and how far its committed offset is behind the producer. With the default partition count, up to 12 workers can consume concurrently. The Compose deployment runs a single broker and a single Redis instance.
+Когда группа перейдёт в состояние `Stable`, поле `MEMBERS` покажет три воркера. По `MEMBER-ID` видно, кто читает каждую партицию, а `LAG` показывает отставание от конца журнала. При 12 партициях одновременно читать поток могут до 12 воркеров. В этой конфигурации Docker Compose запускает по одному экземпляру Redpanda и Redis.
 
-Set these variables in an optional `.env` file next to `compose.yaml` to change the demo load or the web port.
+## Настройки
 
-| Variable | Default | Description |
+Параметры можно задать в файле `.env` рядом с `compose.yaml`.
+
+| Переменная | По умолчанию | Назначение |
 | --- | ---: | --- |
-| `EVENT_RATE` | `24` | Target readings per second |
-| `SENSOR_COUNT` | `120` | Number of simulated devices, minimum 4 |
-| `WEB_PORT` | `8080` | Port on the local host |
+| `EVENT_RATE` | `24` | Целевое число показаний в секунду |
+| `SENSOR_COUNT` | `120` | Число датчиков, минимум 4 |
+| `WEB_PORT` | `8080` | Порт веб-панели на локальной машине |
 
-For example, set `EVENT_RATE=240` and run `docker compose up -d --scale worker=3` to compare lag under a higher input rate.
+Для демонстрации под нагрузкой задайте `EVENT_RATE=240`, повторите запуск с `--scale worker=3` и проверьте `LAG`.
 
-## HTTP endpoints
+Если исходная копия уже запущена на той же машине, добавьте в `.env` следующие строки, чтобы выделить русскоязычной копии отдельные контейнеры, тома и порт.
 
-| Endpoint | Returns |
+```dotenv
+COMPOSE_PROJECT_NAME=sensor-stream-ru
+WEB_PORT=8081
+```
+
+## HTTP API
+
+| Запрос | Результат |
 | --- | --- |
-| `/` | Live web dashboard |
-| `/api/dashboard?minutes=5` | Stream totals, per-zone summaries, time series, and recent alerts. `minutes` accepts `1`, `5`, or `15`. |
-| `/health` | Web service and Redis connectivity |
+| `GET /` | Веб-панель |
+| `GET /api/dashboard?minutes=5` | Счётчики, сводка по зонам, точки графика и последние срабатывания. Допустимые значения `minutes` — `1`, `5` и `15`. |
+| `GET /health` | Проверка доступности Redis через веб-сервис |
