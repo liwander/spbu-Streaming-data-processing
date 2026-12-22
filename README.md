@@ -7,8 +7,8 @@
 Понадобятся Docker с поддержкой Linux-контейнеров и Docker Compose v2.
 
 ```sh
-git clone https://github.com/liwander/streaming-data-processing-ru.git
-cd streaming-data-processing-ru
+git clone https://github.com/liwander/spbu-Streaming-data-processing.git
+cd spbu-Streaming-data-processing
 docker compose up --build -d
 ```
 
@@ -64,10 +64,10 @@ docker compose exec redpanda rpk group describe sensor-aggregators -X brokers=lo
 
 Для демонстрации под нагрузкой задайте `EVENT_RATE=240`, повторите запуск с `--scale worker=3` и проверьте `LAG`.
 
-Если исходная копия уже запущена на той же машине, добавьте в `.env` следующие строки, чтобы выделить русскоязычной копии отдельные контейнеры, тома и порт.
+Для запуска второго экземпляра на той же машине задайте другое имя проекта Compose и свободный порт в `.env`. При другом имени Compose использует отдельные контейнеры и тома.
 
 ```dotenv
-COMPOSE_PROJECT_NAME=sensor-stream-ru
+COMPOSE_PROJECT_NAME=sensor-stream-demo
 WEB_PORT=8081
 ```
 
